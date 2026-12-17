@@ -9,6 +9,24 @@ from dojo.tools.locations import LocationData
 
 
 class SonarQubeRESTAPIJSON:
+    SECURITY_IMPACT_SEVERITY = {
+        "BLOCKER": "Critical",
+        "CRITICAL": "Critical",
+        "HIGH": "High",
+        "MAJOR": "Medium",
+        "MEDIUM": "Medium",
+        "MINOR": "Low",
+        "LOW": "Low",
+        "INFO": "Info",
+    }
+    SECURITY_SEVERITY_RANK = {
+        "Info": 0,
+        "Low": 1,
+        "Medium": 2,
+        "High": 3,
+        "Critical": 4,
+    }
+
     def get_json_items(self, json_content, test, mode):
         items = []
         if json_content.get("issues"):
@@ -22,12 +40,14 @@ class SonarQubeRESTAPIJSON:
                     textRange = issue.get("textRange", {})
                     flows = issue.get("flows", [])
                     status = issue.get("status")
-                    message = issue.get("message")
+                    message = self.get_message(issue)
                     tags = issue.get("tags", [])
                     bugtype = issue.get("type")
                     scope = issue.get("scope")
                     quickFixAvailable = str(issue.get("quickFixAvailable"))
                     codeVariants = str(issue.get("codeVariants"))
+                    impacts = self.get_impacts(issue)
+                    security_impacts = self.get_security_impacts(impacts)
                     try:
                         date = str(dateutil.parser.parse(issue.get("creationDate")).date())
                     except (ValueError, TypeError, dateutil.parser.ParserError):
@@ -47,6 +67,7 @@ class SonarQubeRESTAPIJSON:
                     description += "**message:** " + message + "\n"
                     if tags != []:
                         description += "**tags:** " + ", ".join(tags) + "\n"
+                    description += self.describe_impacts(impacts)
                     description += "**type:** " + bugtype + "\n"
                     description += "**scope:** " + scope + "\n"
                     description += self.returncomponent(json_content, component)
@@ -55,13 +76,15 @@ class SonarQubeRESTAPIJSON:
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
-                        severity=self.get_issue_severity(issue),
+                        severity=self.get_issue_severity(issue, impacts),
                         static_finding=True,
                         dynamic_finding=False,
                         line=line,
                         date=date,
                     )
                     item.unsaved_tags = ["bug"]
+                    if security_impacts:
+                        item.unsaved_tags.append("security_impact")
                 elif issue.get("type") == "VULNERABILITY":
                     key = issue.get("key")
                     rule = issue.get("rule")
@@ -69,7 +92,7 @@ class SonarQubeRESTAPIJSON:
                     project = issue.get("project")
                     flows = issue.get("flows", [])
                     status = issue.get("status")
-                    message = issue.get("message")
+                    message = self.get_message(issue)
                     line = issue.get("line")
                     cwe = None
                     cwes = []
@@ -105,6 +128,8 @@ class SonarQubeRESTAPIJSON:
                     quickFixAvailable = str(issue.get("quickFixAvailable"))
                     codeVariants = issue.get("codeVariants", [])
                     tags = issue.get("tags", [])
+                    impacts = self.get_impacts(issue)
+                    security_impacts = self.get_security_impacts(impacts)
                     description = ""
                     description += "**key:** " + key + "\n"
                     description += "**rule:** " + rule + "\n"
@@ -121,13 +146,14 @@ class SonarQubeRESTAPIJSON:
                         description += "**codeVariants:** " + ", ".join(codeVariants) + "\n"
                     if tags != []:
                         description += "**tags:** " + ", ".join(tags) + "\n"
+                    description += self.describe_impacts(impacts)
                     description += self.returncomponent(json_content, component)
                     item = Finding(
                         title=self.get_title(message, rule, key),
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
-                        severity=self.get_issue_severity(issue),
+                        severity=self.get_issue_severity(issue, impacts),
                         static_finding=True,
                         dynamic_finding=False,
                         component_name=component_name,
@@ -143,6 +169,8 @@ class SonarQubeRESTAPIJSON:
                             LocationData.code(file_path=component, line=line),
                         )
                     item.unsaved_tags = ["vulnerability"]
+                    if security_impacts:
+                        item.unsaved_tags.append("security_impact")
                     if cwes:
                         item.unsaved_cwes = cwes
                     vulnids = []
@@ -174,11 +202,13 @@ class SonarQubeRESTAPIJSON:
                     textRange = issue.get("textRange", {})
                     flows = issue.get("flows", [])
                     status = issue.get("status")
-                    message = issue.get("message")
+                    message = self.get_message(issue)
                     tags = issue.get("tags", [])
                     scope = issue.get("scope")
                     quickFixAvailable = str(issue.get("quickFixAvailable"))
                     codeVariants = issue.get("codeVariants", [])
+                    impacts = self.get_impacts(issue)
+                    security_impacts = self.get_security_impacts(impacts)
                     try:
                         date = str(dateutil.parser.parse(issue.get("creationDate")).date())
                     except (ValueError, TypeError, dateutil.parser.ParserError):
@@ -203,13 +233,14 @@ class SonarQubeRESTAPIJSON:
                     description += "**quickFixAvailable:** " + quickFixAvailable + "\n"
                     if codeVariants != []:
                         description += "**codeVariants:** " + ", ".join(codeVariants) + "\n"
+                    description += self.describe_impacts(impacts)
                     description += self.returncomponent(json_content, component)
                     item = Finding(
                         title=self.get_title(message, rule, key),
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
-                        severity=self.get_issue_severity(issue),
+                        severity=self.get_issue_severity(issue, impacts),
                         static_finding=True,
                         dynamic_finding=False,
                         file_path=component,
@@ -221,6 +252,8 @@ class SonarQubeRESTAPIJSON:
                             LocationData.code(file_path=component, line=line),
                         )
                     item.unsaved_tags = ["code_smell"]
+                    if security_impacts:
+                        item.unsaved_tags.append("security_impact")
                 items.append(item)
         if json_content.get("hotspots"):
             for hotspot in json_content.get("hotspots"):
@@ -230,7 +263,7 @@ class SonarQubeRESTAPIJSON:
                 securityCategory = hotspot.get("securityCategory")
                 status = hotspot.get("status")
                 line = hotspot.get("line")
-                message = hotspot.get("message")
+                message = self.get_message(hotspot)
                 textRange = hotspot.get("textRange", {})
                 flows = hotspot.get("flows", [])
                 ruleKey = hotspot.get("ruleKey")
@@ -279,28 +312,101 @@ class SonarQubeRESTAPIJSON:
         return items
 
     @staticmethod
+    def get_message(record):
+        message = record.get("message")
+        if message is None:
+            return ""
+        if not isinstance(message, str):
+            msg = f"SonarQube record {record.get('key', '<unknown>')} has a non-string message"
+            raise TypeError(msg)
+        return message
+
+    @staticmethod
     def get_title(message, rule, key):
-        if not message:
+        if not message or not message.strip():
             return rule + "_" + key
-        return message[:507] + "..." if len(message) > 511 else message
+
+        suffix = f" [{rule}]" if rule else ""
+        if len(message) + len(suffix) <= 511:
+            return message + suffix
+        message_length = max(0, 511 - len(suffix) - 3)
+        return message[:message_length] + "..." + suffix
 
     def severitytranslator(self, severity):
+        if not isinstance(severity, str) or not severity.strip():
+            msg = "SonarQube record is missing a usable severity"
+            raise ValueError(msg)
+        severity = severity.strip().upper()
         if severity == "BLOCKER":
             return "High"
         if severity == "MAJOR":
             return "Medium"
         if severity == "MINOR":
             return "Low"
-        return severity.lower().capitalize() if severity else "Info"
+        return severity.lower().capitalize()
 
-    def get_issue_severity(self, issue):
-        security_impact = next(
-            (impact for impact in issue.get("impacts") or [] if impact.get("softwareQuality") == "SECURITY"),
-            None,
-        )
-        return self.severitytranslator(
-            security_impact.get("severity") if security_impact else issue.get("severity"),
-        )
+    @staticmethod
+    def get_impacts(issue):
+        impacts = issue.get("impacts")
+        if impacts is None:
+            return []
+        if not isinstance(impacts, list):
+            msg = f"SonarQube record {issue.get('key', '<unknown>')} has malformed impacts"
+            raise TypeError(msg)
+        for impact in impacts:
+            if not isinstance(impact, dict):
+                msg = f"SonarQube record {issue.get('key', '<unknown>')} has a malformed impact entry"
+                raise TypeError(msg)
+        return impacts
+
+    @staticmethod
+    def get_security_impacts(impacts):
+        return [
+            impact
+            for impact in impacts
+            if isinstance(impact.get("softwareQuality"), str)
+            and impact["softwareQuality"].strip().upper() == "SECURITY"
+        ]
+
+    @staticmethod
+    def describe_impacts(impacts):
+        if not impacts:
+            return ""
+        values = [
+            f"{impact.get('softwareQuality') or 'Unknown'}: {impact.get('severity') or 'Unknown'}" for impact in impacts
+        ]
+        return "**impacts:** " + ", ".join(values) + "\n"
+
+    def get_issue_severity(self, issue, impacts=None):
+        impacts = self.get_impacts(issue) if impacts is None else impacts
+        security_impacts = self.get_security_impacts(impacts)
+        if not security_impacts:
+            return self.severitytranslator(issue.get("severity"))
+
+        severities = []
+        for impact in security_impacts:
+            raw_severity = impact.get("severity")
+            if not raw_severity:
+                continue
+            if not isinstance(raw_severity, str):
+                msg = f"SonarQube record {issue.get('key', '<unknown>')} has a non-string Security impact severity"
+                raise TypeError(msg)
+            normalized = raw_severity.strip().upper()
+            try:
+                severities.append(self.SECURITY_IMPACT_SEVERITY[normalized])
+            except KeyError as error:
+                msg = (
+                    f"SonarQube record {issue.get('key', '<unknown>')} has unsupported "
+                    f"Security impact severity {raw_severity!r}"
+                )
+                raise ValueError(msg) from error
+
+        if severities:
+            return max(severities, key=self.SECURITY_SEVERITY_RANK.__getitem__)
+
+        # Older SonarQube responses may include a Security impact without its
+        # MQR severity; use the legacy issue severity rather than under-ranking it as Info.
+        return self.severitytranslator(issue.get("severity"))
 
     def returncomponent(self, json_content, key):
         components = json_content.get("components")
