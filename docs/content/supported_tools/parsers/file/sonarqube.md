@@ -21,20 +21,20 @@ You can retrieve the JSON directly from SonarQube if you use one of the followin
 
 ### JSON
 The REST API JSON output can be uploaded to DefectDojo with "SonarQube Scan". 
-Findings use SonarQube's issue or hotspot message as the title (truncated when longer than 511 characters). If the message is empty, the title falls back to `<rule>_<key>`.
-For issues with a Security impact, finding severity comes from the Security impact; other issues continue to use the issue severity.
+Findings use SonarQube's issue or hotspot message as the title, followed by the rule key for quick identification. Long titles are truncated to DefectDojo's 511-character limit. If the message is empty, the title falls back to `<rule>_<key>`.
+For issues with a Security impact, finding severity comes from the most severe Security impact. MQR `BLOCKER` maps to DefectDojo `Critical`; `HIGH`, `MEDIUM`, `LOW`, and `INFO` map directly. When a Security impact has no severity, the parser falls back to the legacy issue severity. The impacts are also included in the finding description, and issues with a Security impact receive the `security_impact` tag.
 
 ### ZIP
 If you have too many findings in one project, you can implement a small script to handle pagination and put all JSON files in a .zip file. This zip file can also be parsed from DefectDojo with "SonarQube Scan". 
 
 ### Deduplication
-Each issue or hotspot imported from the REST API keeps its SonarQube `key` in `unique_id_from_tool`. "SonarQube Scan" still deduplicates on the hashcode fields listed below by default. If several issues of the same severity are reported in the same file (for example vulnerabilities without a CWE in their message), they can share a hash code and be merged or closed on reimport. To match on the SonarQube key instead, set:
+Each issue or hotspot imported from the REST API keeps its SonarQube `key` in `unique_id_from_tool`. By default, "SonarQube Scan" matches findings by this stable key and falls back to hashcode matching when the key is absent. This avoids changing severity from breaking reimport matching while preserving hash-based matching for reports without a SonarQube key. To use only the SonarQube key, set:
 
 ```
 DD_DEDUPLICATION_ALGORITHM_PER_PARSER='{"SonarQube Scan": "unique_id_from_tool"}'
 ```
 
-Findings imported before the key was stored don't have it, so the first reimport after switching re-creates them.
+Findings imported before the key was stored don't have it, so they can match through the hash fallback until a reimport updates them with the key. If a changed severity also changes the hash, the first reimport can still close and recreate that legacy finding.
 
 "SonarQube Scan detailed" matches on the SonarQube `key` by default. Findings it imported before the key was stored have none, so their next reimport closes them and creates them again with the key. Reimports after that match them by key. (Without the key, every reimport of REST API JSON as "SonarQube Scan detailed" closed and re-created its Findings.)
 

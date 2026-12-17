@@ -1,3 +1,5 @@
+from django.conf import settings
+
 from dojo.models import Engagement, Product, Test
 from dojo.tools.sonarqube.parser import SonarQubeParser
 from dojo.tools.sonarqube.sonarqube_restapi_json import SonarQubeRESTAPIJSON
@@ -70,12 +72,95 @@ class TestSonarQubeParser(DojoTestCase):
 
         self.assertEqual(3, len(findings))
         code_smell, vulnerability, maintainability_smell = findings
-        self.assertEqual("Review this security-sensitive operation.", code_smell.title)
+        self.assertEqual("Review this security-sensitive operation. [python:S4790]", code_smell.title)
         self.assertEqual("High", code_smell.severity)
-        self.assertEqual("Sanitize this input before use.", vulnerability.title)
+        self.assertEqual("Sanitize this input before use. [python:S5122]", vulnerability.title)
         self.assertEqual("Low", vulnerability.severity)
+        self.assertIn("**impacts:** SECURITY: HIGH", code_smell.description)
+        self.assertIn("security_impact", code_smell.unsaved_tags)
         self.assertEqual("python:S106_maintainability-code-smell", maintainability_smell.title)
         self.assertEqual("Low", maintainability_smell.severity)
+
+    def test_security_impact_severity_uses_most_severe_impact(self):
+        parser = SonarQubeRESTAPIJSON()
+        issue = {
+            "key": "multiple-impacts",
+            "severity": "MINOR",
+            "impacts": [
+                {"softwareQuality": "SECURITY", "severity": "LOW"},
+                {"softwareQuality": "MAINTAINABILITY", "severity": "BLOCKER"},
+                {"softwareQuality": "SECURITY", "severity": "BLOCKER"},
+            ],
+        }
+
+        self.assertEqual("Critical", parser.get_issue_severity(issue))
+
+    def test_security_impact_without_severity_uses_legacy_issue_severity(self):
+        parser = SonarQubeRESTAPIJSON()
+
+        self.assertEqual(
+            "Medium",
+            parser.get_issue_severity(
+                {
+                    "key": "legacy-fallback",
+                    "severity": "MAJOR",
+                    "impacts": [{"softwareQuality": "SECURITY", "severity": None}],
+                },
+            ),
+        )
+
+    def test_unknown_security_impact_severity_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unsupported Security impact severity"):
+            SonarQubeRESTAPIJSON().get_issue_severity(
+                {
+                    "key": "unknown-impact",
+                    "severity": "MAJOR",
+                    "impacts": [{"softwareQuality": "SECURITY", "severity": "URGENT"}],
+                },
+            )
+
+    def test_invalid_impacts_are_rejected(self):
+        parser = SonarQubeRESTAPIJSON()
+        with self.assertRaisesRegex(TypeError, "malformed impacts"):
+            parser.get_issue_severity({"key": "bad-impacts", "severity": "MAJOR", "impacts": "SECURITY"})
+        with self.assertRaisesRegex(TypeError, "malformed impact entry"):
+            parser.get_issue_severity({"key": "bad-entry", "severity": "MAJOR", "impacts": [None]})
+
+    def test_null_message_uses_rule_key_title_fallback(self):
+        issue = {
+            "key": "null-message",
+            "rule": "python:S4790",
+            "severity": "MAJOR",
+            "component": "project:src/app.py",
+            "project": "project",
+            "line": 10,
+            "status": "OPEN",
+            "message": None,
+            "scope": "MAIN",
+            "type": "CODE_SMELL",
+        }
+        test = Test(engagement=Engagement(product=Product()))
+
+        finding = SonarQubeRESTAPIJSON().get_json_items(
+            {"components": [], "issues": [issue]},
+            test,
+            None,
+        )[0]
+
+        self.assertEqual("python:S4790_null-message", finding.title)
+        self.assertIn("**message:** \n", finding.description)
+
+    def test_titles_are_capped_at_the_finding_title_limit(self):
+        title = SonarQubeRESTAPIJSON.get_title("x" * 600, "python:S4790", "long-title")
+
+        self.assertEqual(511, len(title))
+        self.assertTrue(title.endswith(" [python:S4790]"))
+
+    def test_sonar_scan_prefers_unique_id_with_hash_fallback(self):
+        self.assertEqual(
+            settings.DEDUPE_ALGO_UNIQUE_ID_FROM_TOOL_OR_HASH_CODE,
+            settings.DEDUPLICATION_ALGORITHM_PER_PARSER["SonarQube Scan"],
+        )
 
     # SonarQube Scan - no finding
     def test_file_name_aggregated_parse_file_with_no_vulnerabilities_has_no_findings(
@@ -634,7 +719,7 @@ class TestSonarQubeParser(DojoTestCase):
         item = findings[0]
         self.assertEqual(str, type(item.description))
         self.assertEqual(
-            "Filename: package:1.1.2 | Reference: CVE-2024-2529 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription .",
+            "Filename: package:1.1.2 | Reference: CVE-2024-2529 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription . [OWASP:UsingComponentWithKnownVulnerability]",
             item.title,
         )
         self.assertEqual("fjioefjwoefijo", item.unique_id_from_tool)
@@ -646,14 +731,17 @@ class TestSonarQubeParser(DojoTestCase):
         self.assertEqual("1.1.2", item.component_version)
         self.assertEqual("2023-10-16", item.date)
         item = findings[1]
-        self.assertEqual("Add a description to this table.", item.title)
+        self.assertEqual("Add a description to this table. [Web:TableWithoutCaptionCheck]", item.title)
         self.assertEqual("asdfwfewfwefewf", item.unique_id_from_tool)
         self.assertEqual("Low", item.severity)
         self.assertEqual(0, item.cwe)
         self.assertIsNone(item.cvssv3_score)
         self.assertEqual("2023-07-25", item.date)
         item = findings[2]
-        self.assertEqual('Replace this "Boolean" wrapper object with primitive type "boolean".', item.title)
+        self.assertEqual(
+            'Replace this "Boolean" wrapper object with primitive type "boolean". [typescript:S1533]',
+            item.title,
+        )
         self.assertEqual("fjoiewfjoweifjoihugu-", item.unique_id_from_tool)
         self.assertEqual("Low", item.severity)
         self.assertEqual("2024-01-29", item.date)
@@ -689,16 +777,16 @@ class TestSonarQubeParser(DojoTestCase):
         self.assertEqual(4, len(findings))
         item = findings[0]
         self.assertEqual(str, type(item.description))
-        self.assertEqual("Make sure disabling asdfbuilt-in sanitization is safe here.", item.title)
+        self.assertEqual("Make sure disabling asdfbuilt-in sanitization is safe here. [typescript:7777]", item.title)
         self.assertEqual("fwafewef", item.unique_id_from_tool)
         self.assertEqual("High", item.severity)
         self.assertEqual("2024-02-13", item.date)
         item = findings[1]
-        self.assertEqual("Make sure nasdfre.", item.title)
+        self.assertEqual("Make sure nasdfre. [Web:1222]", item.title)
         self.assertEqual("Low", item.severity)
         self.assertEqual("2023-07-27", item.date)
         item = findings[2]
-        self.assertEqual("Make sure no123123.", item.title)
+        self.assertEqual("Make sure no123123. [Web:9876]", item.title)
         self.assertEqual("Low", item.severity)
         self.assertEqual("2023-07-27", item.date)
         my_file_handle.close()
@@ -731,19 +819,22 @@ class TestSonarQubeParser(DojoTestCase):
         item = findings[0]
         self.assertEqual(str, type(item.description))
         self.assertEqual(
-            "Filename: package:1.1.2 | Reference: CVE-2024-259 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription .",
+            "Filename: package:1.1.2 | Reference: CVE-2024-259 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription . [OWASP:UsingComponentWithKnownVulnerability]",
             item.title,
         )
         self.assertEqual("testapplication", item.file_path)
         self.assertEqual("Medium", item.severity)
         item = findings[3]
         self.assertEqual(
-            "Filename: package:1.1.2 | Reference: CVE-2024-259 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription .",
+            "Filename: package:1.1.2 | Reference: CVE-2024-259 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription . [OWASP:UsingComponentWithKnownVulnerability]",
             item.title,
         )
         self.assertEqual("Low", item.severity)
         item = findings[5]
-        self.assertEqual('Replace this "Boolean" wrapper object with primitive type "boolean".', item.title)
+        self.assertEqual(
+            'Replace this "Boolean" wrapper object with primitive type "boolean". [typescript:S112533]',
+            item.title,
+        )
         self.assertEqual("Medium", item.severity)
         my_file_handle.close()
 
