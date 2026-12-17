@@ -72,7 +72,7 @@ class SonarQubeRESTAPIJSON:
                     description += "**scope:** " + scope + "\n"
                     description += self.returncomponent(json_content, component)
                     item = Finding(
-                        title=self.get_title(message, rule, key),
+                        title=self.get_title(message, key),
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
@@ -149,7 +149,7 @@ class SonarQubeRESTAPIJSON:
                     description += self.describe_impacts(impacts)
                     description += self.returncomponent(json_content, component)
                     item = Finding(
-                        title=self.get_title(message, rule, key),
+                        title=self.get_title(message, key),
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
@@ -236,7 +236,7 @@ class SonarQubeRESTAPIJSON:
                     description += self.describe_impacts(impacts)
                     description += self.returncomponent(json_content, component)
                     item = Finding(
-                        title=self.get_title(message, rule, key),
+                        title=self.get_title(message, key),
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
@@ -292,7 +292,7 @@ class SonarQubeRESTAPIJSON:
                     description += "**messageFormattings:** " + ", ".join(messageFormattings) + "\n"
                 description += self.returncomponent(json_content, component)
                 item = Finding(
-                    title=self.get_title(message, ruleKey, key),
+                    title=self.get_title(message, key),
                     unique_id_from_tool=key,
                     description=description,
                     test=test,
@@ -322,15 +322,13 @@ class SonarQubeRESTAPIJSON:
         return message
 
     @staticmethod
-    def get_title(message, rule, key):
+    def get_title(message, key):
         if not message or not message.strip():
-            return rule + "_" + key
+            return f"SonarQube issue {key}"
 
-        suffix = f" [{rule}]" if rule else ""
-        if len(message) + len(suffix) <= 511:
-            return message + suffix
-        message_length = max(0, 511 - len(suffix) - 3)
-        return message[:message_length] + "..." + suffix
+        if len(message) <= 511:
+            return message
+        return message[:508] + "..."
 
     def severitytranslator(self, severity):
         if not isinstance(severity, str) or not severity.strip():
