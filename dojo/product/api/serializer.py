@@ -3,6 +3,7 @@ from rest_framework import serializers
 from dojo.authorization.serializer_guards import (
     ActiveUserContactGuardMixin,
     AuthorizedUsersMemberGuardMixin,
+    ToolConfigurationUseGuardMixin,
 )
 from dojo.models import (
     DojoMeta,
@@ -11,12 +12,31 @@ from dojo.models import (
     Product_Origin,
     Product_Platform,
 )
+from dojo.product.models import Product_API_Scan_Configuration
+from dojo.product.queries import get_authorized_products
+from dojo.tool_config.models import Tool_Configuration
 
 
 class ProductMetaSerializer(serializers.ModelSerializer):
     class Meta:
         model = DojoMeta
         fields = ("name", "value")
+
+
+class RelatedProductField(serializers.PrimaryKeyRelatedField):
+    def get_queryset(self):
+        return get_authorized_products("view")
+
+
+class ProductAPIScanConfigurationSerializer(ToolConfigurationUseGuardMixin, serializers.ModelSerializer):
+    product = RelatedProductField()
+    tool_configuration = serializers.PrimaryKeyRelatedField(
+        queryset=Tool_Configuration.objects.all(),
+    )
+
+    class Meta:
+        model = Product_API_Scan_Configuration
+        fields = "__all__"
 
 
 class ProductSerializer(ActiveUserContactGuardMixin, AuthorizedUsersMemberGuardMixin, serializers.ModelSerializer):

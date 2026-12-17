@@ -151,6 +151,8 @@ from dojo.user.models import (  # noqa: E402, F401 -- must precede system_settin
     UserContactInfo,
 )
 from dojo.system_settings.models import System_Settings  # noqa: E402, F401 -- re-export
+from dojo.tool_config.models import Tool_Configuration  # noqa: E402, F401 -- re-export
+from dojo.tool_type.models import Tool_Type  # noqa: E402, F401 -- re-export
 
 
 def get_current_date():
@@ -170,6 +172,7 @@ from dojo.notes.models import (  # noqa: E402, F401 -- re-export; Notes used by 
 )
 from dojo.product.models import (  # noqa: E402 -- re-export; class-body FKs below reference these
     Product,
+    Product_API_Scan_Configuration,  # noqa: F401 -- public model re-export
     Product_Line,  # noqa: F401 -- re-export
 )
 from dojo.product_type.models import Product_Type  # noqa: E402, F401 -- re-export

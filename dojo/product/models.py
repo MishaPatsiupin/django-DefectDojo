@@ -320,3 +320,28 @@ class Product(BaseModel):
                                           active=True,
                                           sla_expiration_date__lt=timezone.now().date())
         return findings.count() > 0
+
+
+class Product_API_Scan_Configuration(models.Model):
+    product = models.ForeignKey("dojo.Product", on_delete=models.CASCADE)
+    tool_configuration = models.ForeignKey("dojo.Tool_Configuration", on_delete=models.CASCADE)
+    service_key_1 = models.CharField(max_length=200, null=True, blank=True)
+    service_key_2 = models.CharField(max_length=200, null=True, blank=True)
+    service_key_3 = models.CharField(max_length=200, null=True, blank=True)
+
+    def __str__(self):
+        name = self.tool_configuration.name
+        if self.service_key_1 or self.service_key_2 or self.service_key_3:
+            name += f" ({self.details})"
+        return name
+
+    @property
+    def details(self):
+        details = ""
+        if self.service_key_1:
+            details += self.service_key_1
+        if self.service_key_2:
+            details += f" | {self.service_key_2}"
+        if self.service_key_3:
+            details += f" | {self.service_key_3}"
+        return details

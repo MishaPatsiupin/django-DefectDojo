@@ -2,6 +2,7 @@ from django.conf import settings
 from django.urls import re_path
 
 from dojo.engagement.ui import views as dojo_engagement_views
+from dojo.product.ui import api_scan_configuration as api_scan_configuration_views
 from dojo.product.ui import views
 from dojo.utils import redirect_view
 
@@ -133,6 +134,26 @@ if settings.ENABLE_V3_ORGANIZATION_ASSET_RELABEL:
             views.delete_product_authorized_user,
             name="delete_product_authorized_user",
         ),
+        re_path(
+            r"^asset/(?P<pid>\d+)/add_api_scan_configuration$",
+            api_scan_configuration_views.add_api_scan_configuration,
+            name="add_api_scan_configuration",
+        ),
+        re_path(
+            r"^asset/(?P<pid>\d+)/view_api_scan_configurations$",
+            api_scan_configuration_views.view_api_scan_configurations,
+            name="view_api_scan_configurations",
+        ),
+        re_path(
+            r"^asset/(?P<pid>\d+)/edit_api_scan_configuration/(?P<pascid>\d+)$",
+            api_scan_configuration_views.edit_api_scan_configuration,
+            name="edit_api_scan_configuration",
+        ),
+        re_path(
+            r"^asset/(?P<pid>\d+)/delete_api_scan_configuration/(?P<pascid>\d+)$",
+            api_scan_configuration_views.delete_api_scan_configuration,
+            name="delete_api_scan_configuration",
+        ),
         # TODO: Backwards compatibility; remove after v3 migration is complete
         re_path(r"^product$", redirect_view("product")),
         re_path(r"^product/(?P<pid>\d+)$", redirect_view("view_product")),
@@ -157,6 +178,22 @@ if settings.ENABLE_V3_ORGANIZATION_ASSET_RELABEL:
         re_path(r"^product/(?P<pid>\d+)/engagement_presets/(?P<eid>\d+)/delete$", redirect_view("delete_engagement_presets")),
         re_path(r"^product/(?P<pid>\d+)/authorized_users/add$", redirect_view("add_product_authorized_users")),
         re_path(r"^product/(?P<pid>\d+)/authorized_users/(?P<user_id>\d+)/delete$", redirect_view("delete_product_authorized_user")),
+        re_path(
+            r"^product/(?P<pid>\d+)/add_api_scan_configuration$",
+            redirect_view("add_api_scan_configuration"),
+        ),
+        re_path(
+            r"^product/(?P<pid>\d+)/view_api_scan_configurations$",
+            redirect_view("view_api_scan_configurations"),
+        ),
+        re_path(
+            r"^product/(?P<pid>\d+)/edit_api_scan_configuration/(?P<pascid>\d+)$",
+            redirect_view("edit_api_scan_configuration"),
+        ),
+        re_path(
+            r"^product/(?P<pid>\d+)/delete_api_scan_configuration/(?P<pascid>\d+)$",
+            redirect_view("delete_api_scan_configuration"),
+        ),
     ]
 else:
     urlpatterns = [
@@ -215,6 +252,26 @@ else:
         re_path(r"^product/(?P<pid>\d+)/authorized_users/(?P<user_id>\d+)/delete$",
                 views.delete_product_authorized_user,
                 name="delete_product_authorized_user"),
+        re_path(
+            r"^product/(?P<pid>\d+)/add_api_scan_configuration$",
+            api_scan_configuration_views.add_api_scan_configuration,
+            name="add_api_scan_configuration",
+        ),
+        re_path(
+            r"^product/(?P<pid>\d+)/view_api_scan_configurations$",
+            api_scan_configuration_views.view_api_scan_configurations,
+            name="view_api_scan_configurations",
+        ),
+        re_path(
+            r"^product/(?P<pid>\d+)/edit_api_scan_configuration/(?P<pascid>\d+)$",
+            api_scan_configuration_views.edit_api_scan_configuration,
+            name="edit_api_scan_configuration",
+        ),
+        re_path(
+            r"^product/(?P<pid>\d+)/delete_api_scan_configuration/(?P<pascid>\d+)$",
+            api_scan_configuration_views.delete_api_scan_configuration,
+            name="delete_api_scan_configuration",
+        ),
         # Forward compatibility
         re_path(r"^asset$", redirect_view("product")),
         re_path(r"^asset/(?P<pid>\d+)$", redirect_view("view_product")),
@@ -241,4 +298,20 @@ else:
         re_path(r"^asset/(?P<pid>\d+)/authorized_users/add$", redirect_view("add_product_authorized_users")),
         re_path(r"^asset/(?P<pid>\d+)/authorized_users/(?P<user_id>\d+)/delete$",
                 redirect_view("delete_product_authorized_user")),
+        re_path(
+            r"^asset/(?P<pid>\d+)/add_api_scan_configuration$",
+            redirect_view("add_api_scan_configuration"),
+        ),
+        re_path(
+            r"^asset/(?P<pid>\d+)/view_api_scan_configurations$",
+            redirect_view("view_api_scan_configurations"),
+        ),
+        re_path(
+            r"^asset/(?P<pid>\d+)/edit_api_scan_configuration/(?P<pascid>\d+)$",
+            redirect_view("edit_api_scan_configuration"),
+        ),
+        re_path(
+            r"^asset/(?P<pid>\d+)/delete_api_scan_configuration/(?P<pascid>\d+)$",
+            redirect_view("delete_api_scan_configuration"),
+        ),
     ]

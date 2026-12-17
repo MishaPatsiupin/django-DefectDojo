@@ -10,8 +10,11 @@ from dojo.models import (
     Product_Type,
     SLA_Configuration,
 )
+from dojo.product.models import Product_API_Scan_Configuration
 from dojo.product.queries import get_authorized_products
 from dojo.product_type.queries import get_authorized_product_types
+from dojo.tool_config.models import Tool_Configuration
+from dojo.tool_config.queries import get_authorized_tool_configurations
 from dojo.validators import tag_validator
 
 labels = get_labels()
@@ -107,6 +110,22 @@ class Authorize_User_For_ProductsForm(forms.Form):
         self.fields["products"].queryset = (
             Product.objects.exclude(authorized_users=user).order_by("name")
         )
+
+
+class ProductAPIScanConfigurationForm(forms.ModelForm):
+    tool_configuration = forms.ModelChoiceField(
+        label=_("Tool Configuration"),
+        queryset=Tool_Configuration.objects.none(),
+        required=True,
+    )
+
+    class Meta:
+        model = Product_API_Scan_Configuration
+        fields = ("tool_configuration", "service_key_1", "service_key_2", "service_key_3")
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["tool_configuration"].queryset = get_authorized_tool_configurations(user)
 
 
 def get_years():

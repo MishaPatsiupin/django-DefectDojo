@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block content %}
+<h3>{% trans "Delete API Scan Configuration" %}</h3>
+<p>{% trans "Delete the saved configuration" %} "{{ configuration }}" {% trans "from" %} {{ product.name }}?</p>
+<form method="post">
+    {% csrf_token %}
+    <button class="btn btn-danger" type="submit">{% trans "Delete" %}</button>
+    <a class="btn btn-default" href="{% url 'view_api_scan_configurations' product.id %}">{% trans "Cancel" %}</a>
+</form>
+{% endblock %}

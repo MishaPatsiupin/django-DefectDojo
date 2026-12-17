@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block content %}
+<h3>{% trans "Edit API Scan Configuration" %} — {{ product.name }}</h3>
+<form method="post">
+    {% csrf_token %}
+    {% include "dojo/form_fields.html" with form=form %}
+    <button class="btn btn-primary" type="submit">{% trans "Save" %}</button>
+    <a class="btn btn-default" href="{% url 'view_api_scan_configurations' product.id %}">{% trans "Cancel" %}</a>
+</form>
+{% endblock %}

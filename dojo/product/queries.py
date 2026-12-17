@@ -10,6 +10,7 @@ from dojo.models import (
     Languages,
     Product,
 )
+from dojo.product.models import Product_API_Scan_Configuration
 from dojo.request_cache import cache_for_request_or_task
 
 
@@ -20,6 +21,13 @@ def get_authorized_products(permission, user=None):
     if impl:
         return impl(permission, user=user)
     return Product.objects.all().order_by("name")
+
+
+@cache_for_request_or_task
+def get_authorized_product_api_scan_configurations(permission, user=None):
+    return Product_API_Scan_Configuration.objects.filter(
+        product__in=get_authorized_products(permission, user=user),
+    ).order_by("id")
 
 
 # Cached: all parameters are hashable, no dynamic queryset filtering

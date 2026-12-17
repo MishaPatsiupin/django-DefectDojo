@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block content %}
+<h3>{% trans "Add a Tool Configuration" %}</h3>
+<form method="post">{% csrf_token %}
+    {% include "dojo/form_fields.html" with form=tform %}
+    <button class="btn btn-primary" type="submit">{% trans "Save" %}</button>
+    <a class="btn btn-default" href="{% url 'tool_config' %}">{% trans "Cancel" %}</a>
+</form>
+{% endblock %}
