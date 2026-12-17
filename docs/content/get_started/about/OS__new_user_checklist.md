@@ -1,0 +1,28 @@
+---
+title: "☑️ New User Checklist"
+description: "Get Started With DefectDojo"
+draft: "false"
+weight: 3
+audience: opensource
+---
+
+Here's a quick reference you can use to ensure successful implementation, from a blank canvas to a fully functional app.  This article assumes you have **DefectDojo Community Edition** installed and running in your environment.
+
+The essence of DefectDojo is to import security data, organize it, and present it to the folks who need to know.  Here are ways to achieve those things in DefectDojo Open-Source:
+
+### DefectDojo Open-Source
+
+1. Open-Source users can start by creating their first [Organization and Asset](/asset_modelling/os_hierarchy/os__asset_hierarchy/).  Once those are created, they can [import a file](/import_data/import_scan_files/os__import_scan_ui/) to one of those Assets using the UI.
+
+2. Now that you have data in DefectDojo, consider expanding your Asset layout [Asset Hierarchy Overview](/asset_modelling/os_hierarchy/os__asset_hierarchy/). The Asset Hierarchy creates a working inventory of your apps, which helps you divide your data up into logical categories. These categories can be used to apply access control rules, or to segment your reports to the correct team.
+
+3. Use the [Report Builder](/metrics_reports/reports/using-the-report-builder/#opening-the-report-builder) to summarize the data you've imported. Reports can be used to quickly share Findings with stakeholders such as Asset Owners.
+
+This is the essence of DefectDojo - import security data, organize it, and present it to the folks who need to know.
+
+All of these features can be automated, and because DefectDojo can handle over 500 tools (at time of writing) you should be all set to create a functional security inventory of your entire organizational output.
+
+### Open-Source Features
+- Does your organization use Jira? Learn how to use our [Jira integration](/connectors/os_jira/os__jira_guide/) to create Jira tickets from the data you ingest.
+- Are you expecting to share DefectDojo with many users in your organization? See [Open-Source Permissions](/admin/user_management/os__authorized_users/) to control who can see each Asset and Organization.
+- Ready to dive into automation? Learn how to use the [DefectDojo API](/import_data/import_scan_files/api_pipeline_modelling/) to automatically import new data, and build a robust CI/CD pipeline.

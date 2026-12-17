@@ -1,0 +1,225 @@
+name: k8s Deployment
+
+on:
+  workflow_call:
+
+env:
+  DD_HOSTNAME: defectdojo.default.minikube.local
+jobs:
+  setting_minikube_cluster:
+    name: Kubernetes Deployment
+    runs-on: ubuntu-latest
+    # Hard ceiling for the whole job. Without it a hang in any step falls through
+    # to GitHub's 360-minute (6-hour) default, which is how this job has run for
+    # hours. The individual steps below are timed, but the two slowest-to-stall
+    # ones -- minikube bring-up and the download-artifact/helm-dependency steps --
+    # were not, so this cap is the backstop that covers every step regardless.
+    # A healthy run finishes in well under 20 minutes; 30 leaves headroom.
+    timeout-minutes: 30
+
+    strategy:
+      matrix:
+        include:
+          # databases, broker and k8s are independent, so we don't need to test each combination
+          # lastest k8s version (https://kubernetes.io/releases/) and the oldest officially supported version
+          # are tested (https://kubernetes.io/releases/)
+          - k8s: 'v1.35.10' # renovate: datasource=github-releases depName=kubernetes/kubernetes versioning=loose
+            os: debian
+          - k8s: '1.34.12' # renovate: datasource=custom.endoflife-oldest-maintained depName=kubernetes
+            os: debian
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Minikube
+        timeout-minutes: 10
+        uses: manusa/actions-setup-minikube@001b9f30165b2a875b835ec5183ced75b94bc269 # v2.19.0
+        with:
+          minikube version: 'v1.38.1' # renovate: datasource=github-releases depName=kubernetes/minikube
+          kubernetes version: ${{ matrix.k8s }}
+          driver: docker
+          start args: '--addons=ingress --cni calico'
+          github token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Status of minikube
+        run: |-
+          minikube status
+
+      - name: Load images from artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: built-docker-image
+          pattern: built-docker-image-*
+          merge-multiple: true
+
+      - name: Load docker images
+        timeout-minutes: 15
+        run: |-
+             eval $(minikube docker-env)
+             docker load -i built-docker-image/nginx-alpine-linux-amd64_img
+             docker load -i built-docker-image/django-${{ matrix.os }}-linux-amd64_img
+             docker tag defectdojo/defectdojo-nginx:alpine defectdojo/defectdojo-nginx:latest
+             docker tag defectdojo/defectdojo-django:${{ matrix.os }} defectdojo/defectdojo-django:latest
+             docker images
+
+      - name: Configure HELM repos
+        timeout-minutes: 5
+        run: |-
+             helm dependency list ./helm/defectdojo
+             helm dependency update ./helm/defectdojo
+
+      - name: Deploying Django application with ${{ matrix.databases }} ${{ matrix.brokers }}
+        timeout-minutes: 15
+        run: |-
+             helm install \
+               --timeout 800s \
+               --wait \
+               --wait-for-jobs \
+               defectdojo \
+               ./helm/defectdojo \
+               --set django.ingress.enabled=true \
+               --set images.django.image.tag=latest \
+               --set images.nginx.image.tag=latest \
+               --set imagePullPolicy=Never \
+               --set initializer.keepSeconds="-1" \
+               --set valkey.enabled=true \
+               --set createValkeySecret=true \
+               --set postgresql.enabled=true \
+               --set createPostgresqlSecret=true \
+               --set createSecret=true
+
+      - name: Check deployment status
+        if: always()
+        run: |-
+             kubectl get all,ingress  # all = pods, services, deployments, replicasets, statefulsets, jobs
+             helm status defectdojo
+             helm history defectdojo
+
+      - name: Check Application
+        timeout-minutes: 10
+        run: |-
+             to_complete () {
+               kubectl wait --for=$1 $2 --timeout=500s --selector=$3 2>/tmp/test || true
+               if [[ -s /tmp/test ]]; then
+                 echo "ERROR: $2"
+                 cat /tmp/test
+                 echo "INFO: status:"
+                 kubectl get pods
+                 echo "INFO: logs:"
+                 kubectl logs --selector=$3 --all-containers=true
+                 exit 1
+               fi
+               return ${?}
+             }
+             echo "Waiting for init job..."
+             to_complete "condition=Complete" job "defectdojo.org/component=initializer"
+             echo "Waiting for celery pods..."
+             to_complete "condition=ready" pod "defectdojo.org/component=celery"
+             echo "Waiting for django pod..."
+             to_complete "condition=ready" pod "defectdojo.org/component=django"
+             echo "Pods up and ready to rumbole"
+             kubectl get pods
+
+      - name: Test login page
+        timeout-minutes: 10
+        run: |-
+             RETRY=0
+             while :
+               do
+               DJANGO_IP=$(kubectl get svc defectdojo-django -o jsonpath='{.spec.clusterIP}')
+               OUT=$(kubectl run  curl --quiet=true --image=curlimages/curl:8.15.0 \
+                  --restart=Never -i --rm -- \
+                    --silent \
+                    --max-time 20 \
+                    --head \
+                    --header "Host: $DD_HOSTNAME" \
+                    "http://${DJANGO_IP}/login?next=/")
+               echo $OUT
+               CR=$(echo $OUT | egrep "^HTTP" | cut -d' ' -f2)
+               echo $CR
+               if [[ $CR -ne 200 ]]; then
+                  echo $RETRY
+                  if [[ $RETRY -gt 2 ]]; then
+                    kubectl get pods
+                    echo $(kubectl logs --tail=30 -l defectdojo.org/component=django -c uwsgi)
+                    echo "ERROR: cannot display login screen; got HTTP code $CR"
+                    exit 1
+                  else
+                    RETRY=$((RETRY+1))
+                    echo "Attempt $RETRY to get login page"
+                    sleep 5
+                  fi
+               else
+                echo "Result received"
+                break
+               fi
+             done
+
+      - name: Test API auth call
+        timeout-minutes: 10
+        run: |-
+             ADMIN_PASS=$(kubectl get secret/defectdojo -o jsonpath='{.data.DD_ADMIN_PASSWORD}' | base64 -d)
+             echo "Simple API check"
+             DJANGO_IP=$(kubectl get svc defectdojo-django -o jsonpath='{.spec.clusterIP}')
+             RETRY=0
+             while :
+               do
+                  OUT=$(kubectl run  curl --quiet=true --image=curlimages/curl:8.15.0 \
+                    --restart=Never -i --rm -- \
+                      --dump-header - \
+                      --no-progress-meter \
+                      --max-time 20 \
+                      --header "Host: $DD_HOSTNAME" \
+                      --data-raw "username=admin&password=$ADMIN_PASS" \
+                      "http://${DJANGO_IP}/api/v2/api-token-auth/")
+                  CR=$(echo $OUT | egrep "^HTTP" | cut -d' ' -f2)
+                  echo "Return code $CR"
+                  if [[ $CR -ne 200 ]]; then
+                    echo "Retry: $RETRY"
+                    if [[ $RETRY -gt 2 ]]; then
+                      kubectl get pods
+                      echo $(kubectl logs --tail=30 -l defectdojo.org/component=django -c uwsgi)
+                      echo "ERROR: cannot perform API login; got HTTP code $CR; Full response:"
+                      echo $OUT
+                      exit 1
+                    else
+                      RETRY=$((RETRY+1))
+                      echo "Attempt $RETRY to perform API login"
+                      sleep 5
+                    fi
+                  else
+                    echo "Result received"
+                    break
+                  fi
+              done
+
+      - name: Check of logs
+        timeout-minutes: 10
+        run: |-
+             echo "Final Check of components"
+             errors=$(kubectl get pods | grep Error | awk '{print $1}')
+             if [[ ! -z $errors ]]; then
+               echo "Few pods with errors"
+               for line in $errors; do
+                 echo "Dumping log from $line"
+                 kubectl logs --tail 50 $line
+               done
+               exit 1
+             else
+               echo "DD K8S successfully deployed"
+             fi
+
+      - name: Failed Logs
+        if: failure()
+        run: |-
+             echo "ERROR: Here are logs from deployment/defectdojo-django containers:"
+             kubectl logs deployment/defectdojo-django --all-pods=true --all-containers=true --tail=100
+             echo "And all pod status one more time"
+             kubectl get pods
+             # The API auth check intermittently restarts the uwsgi container mid-request. Record why
+             # it last terminated (e.g. OOMKilled, exit code/signal) and what the dead container logged.
+             echo "Last termination state of the django pod containers:"
+             kubectl get pod -l defectdojo.org/component=django \
+               -o jsonpath='{range .items[*].status.containerStatuses[*]}{.name}{": restarts="}{.restartCount}{" lastState="}{.lastState}{"\n"}{end}'
+             echo "Logs of the previous (terminated) uwsgi container, if any:"
+             kubectl logs -l defectdojo.org/component=django -c uwsgi --previous --tail=100 || true

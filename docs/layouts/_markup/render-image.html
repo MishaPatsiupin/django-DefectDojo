@@ -1,0 +1,21 @@
+{{- /*
+Images in this preview. The published site, docs.defectdojo.com, builds these
+pages with the DefectDojo Pro pages and its own theme, from a separate
+repository, and has its own image hook (theme-matched and translated
+screenshots). Here an image in this repo's assets/images renders as is; one the
+published site adds (its generated screenshots) renders as a labelled
+placeholder.
+*/ -}}
+{{- $u := urls.Parse .Destination -}}
+{{- $r := "" -}}
+{{- if not $u.IsAbs -}}
+  {{- $path := strings.TrimPrefix "./" $u.Path -}}
+  {{- $r = or (.Page.Resources.Get $path) (resources.Get $path) -}}
+{{- end -}}
+{{- if $r -}}
+  <img src="{{ $r.RelPermalink }}" alt="{{ .PlainText }}"{{ with .Title }} title="{{ . }}"{{ end }} loading="lazy">
+{{- else if $u.IsAbs -}}
+  <img src="{{ .Destination }}" alt="{{ .PlainText }}"{{ with .Title }} title="{{ . }}"{{ end }} loading="lazy">
+{{- else -}}
+  <span class="image-elsewhere">[{{ or .PlainText "Image" }}: {{ path.Base $u.Path }}, shown on docs.defectdojo.com]</span>
+{{- end -}}
