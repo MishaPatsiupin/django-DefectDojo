@@ -78,6 +78,33 @@ class AuthorizedUsersMemberGuardMixin:
             raise PermissionDenied(msg)
 
 
+class ToolConfigurationUseGuardMixin:
+
+    """Require view access to a Tool Configuration when assigning it to an object."""
+
+    def run_validation(self, data=serializers.empty):
+        value = super().run_validation(data)
+        self._validate_tool_configuration_use(value)
+        return value
+
+    def _validate_tool_configuration_use(self, data):
+        if "tool_configuration" not in data:
+            return
+
+        from dojo.tool_config.queries import (  # noqa: PLC0415 -- lazy import, avoids circular dependency
+            get_authorized_tool_configurations,
+        )
+
+        tool_configuration = data["tool_configuration"]
+        if tool_configuration is None:
+            return
+        request = self.context.get("request")
+        request_user = getattr(request, "user", None)
+        if not get_authorized_tool_configurations(request_user).filter(pk=tool_configuration.pk).exists():
+            msg = "You do not have permission to use this tool configuration."
+            raise PermissionDenied(msg)
+
+
 CONTACT_FIELDS = ("product_manager", "technical_contact", "team_manager")
 
 

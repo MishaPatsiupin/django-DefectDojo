@@ -1329,6 +1329,28 @@ class UserHasConfigurationPermissionSuperuser(
         return super().has_permission(request, view)
 
 
+class UserHasProductAPIScanConfigurationPermission(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return check_post_permission(request, Product, "product", "add")
+
+    def has_object_permission(self, request, view, obj):
+        return (
+            check_object_permission(request, obj.product, "view", "edit", "delete")
+            and check_update_permission(request, obj, "add", "product")
+        )
+
+
+class UserHasAssetAPIScanConfigurationPermission(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return check_post_permission(request, Product, "asset", "add")
+
+    def has_object_permission(self, request, view, obj):
+        return (
+            check_object_permission(request, obj.product, "view", "edit", "delete")
+            and check_update_permission(request, obj, "add", "asset", "product")
+        )
+
+
 class LocationFindingReferencePermission(permissions.BasePermission):
     def has_permission(self, request, view):
         # Both foreign keys in the payload point at tenant-bound objects, so
