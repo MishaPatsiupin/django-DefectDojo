@@ -1,5 +1,6 @@
 from dojo.models import Engagement, Product, Test
 from dojo.tools.sonarqube.parser import SonarQubeParser
+from dojo.tools.sonarqube.sonarqube_restapi_json import SonarQubeRESTAPIJSON
 from unittests.dojo_test_case import DojoTestCase, get_unit_tests_scans_path
 
 
@@ -15,6 +16,66 @@ class TestSonarQubeParser(DojoTestCase):
         engagement.product = product
         test.engagement = engagement
         return my_file_handle, product, engagement, test
+
+    def test_api_json_imports_mixed_issue_types_and_security_impacts(self):
+        json_content = {
+            "components": [],
+            "issues": [
+                {
+                    "key": "security-code-smell",
+                    "rule": "python:S4790",
+                    "severity": "MAJOR",
+                    "impacts": [{"softwareQuality": "SECURITY", "severity": "HIGH"}],
+                    "component": "project:src/app.py",
+                    "project": "project",
+                    "line": 10,
+                    "status": "OPEN",
+                    "message": "Review this security-sensitive operation.",
+                    "scope": "MAIN",
+                    "type": "CODE_SMELL",
+                },
+                {
+                    "key": "security-vulnerability",
+                    "rule": "python:S5122",
+                    "severity": "CRITICAL",
+                    "impacts": [{"softwareQuality": "SECURITY", "severity": "LOW"}],
+                    "component": "project:src/app.py",
+                    "project": "project",
+                    "line": 20,
+                    "status": "OPEN",
+                    "message": "Sanitize this input before use.",
+                    "scope": "MAIN",
+                    "type": "VULNERABILITY",
+                },
+                {
+                    "key": "maintainability-code-smell",
+                    "rule": "python:S106",
+                    "severity": "MINOR",
+                    "impacts": [{"softwareQuality": "MAINTAINABILITY", "severity": "HIGH"}],
+                    "component": "project:src/app.py",
+                    "project": "project",
+                    "line": 30,
+                    "status": "OPEN",
+                    "message": "",
+                    "scope": "MAIN",
+                    "type": "CODE_SMELL",
+                },
+            ],
+        }
+        product = Product()
+        engagement = Engagement(product=product)
+        test = Test(engagement=engagement)
+
+        findings = SonarQubeRESTAPIJSON().get_json_items(json_content, test, None)
+
+        self.assertEqual(3, len(findings))
+        code_smell, vulnerability, maintainability_smell = findings
+        self.assertEqual("Review this security-sensitive operation.", code_smell.title)
+        self.assertEqual("High", code_smell.severity)
+        self.assertEqual("Sanitize this input before use.", vulnerability.title)
+        self.assertEqual("Low", vulnerability.severity)
+        self.assertEqual("python:S106_maintainability-code-smell", maintainability_smell.title)
+        self.assertEqual("Low", maintainability_smell.severity)
 
     # SonarQube Scan - no finding
     def test_file_name_aggregated_parse_file_with_no_vulnerabilities_has_no_findings(
@@ -572,7 +633,10 @@ class TestSonarQubeParser(DojoTestCase):
         self.assertEqual(5, len(findings))
         item = findings[0]
         self.assertEqual(str, type(item.description))
-        self.assertEqual("OWASP:UsingComponentWithKnownVulnerability_fjioefjwoefijo", item.title)
+        self.assertEqual(
+            "Filename: package:1.1.2 | Reference: CVE-2024-2529 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription .",
+            item.title,
+        )
         self.assertEqual("fjioefjwoefijo", item.unique_id_from_tool)
         self.assertEqual("Medium", item.severity)
         self.assertEqual("CVE-2024-2529", item.unsaved_vulnerability_ids[0])
@@ -582,14 +646,14 @@ class TestSonarQubeParser(DojoTestCase):
         self.assertEqual("1.1.2", item.component_version)
         self.assertEqual("2023-10-16", item.date)
         item = findings[1]
-        self.assertEqual("Web:TableWithoutCaptionCheck_asdfwfewfwefewf", item.title)
+        self.assertEqual("Add a description to this table.", item.title)
         self.assertEqual("asdfwfewfwefewf", item.unique_id_from_tool)
         self.assertEqual("Low", item.severity)
         self.assertEqual(0, item.cwe)
         self.assertIsNone(item.cvssv3_score)
         self.assertEqual("2023-07-25", item.date)
         item = findings[2]
-        self.assertEqual("typescript:S1533_fjoiewfjoweifjoihugu-", item.title)
+        self.assertEqual('Replace this "Boolean" wrapper object with primitive type "boolean".', item.title)
         self.assertEqual("fjoiewfjoweifjoihugu-", item.unique_id_from_tool)
         self.assertEqual("Low", item.severity)
         self.assertEqual("2024-01-29", item.date)
@@ -625,16 +689,16 @@ class TestSonarQubeParser(DojoTestCase):
         self.assertEqual(4, len(findings))
         item = findings[0]
         self.assertEqual(str, type(item.description))
-        self.assertEqual("typescript:7777_fwafewef", item.title)
+        self.assertEqual("Make sure disabling asdfbuilt-in sanitization is safe here.", item.title)
         self.assertEqual("fwafewef", item.unique_id_from_tool)
         self.assertEqual("High", item.severity)
         self.assertEqual("2024-02-13", item.date)
         item = findings[1]
-        self.assertEqual("Web:1222_cyxcvyxcvyxv", item.title)
+        self.assertEqual("Make sure nasdfre.", item.title)
         self.assertEqual("Low", item.severity)
         self.assertEqual("2023-07-27", item.date)
         item = findings[2]
-        self.assertEqual("Web:9876_werrwerwerwer", item.title)
+        self.assertEqual("Make sure no123123.", item.title)
         self.assertEqual("Low", item.severity)
         self.assertEqual("2023-07-27", item.date)
         my_file_handle.close()
@@ -666,14 +730,20 @@ class TestSonarQubeParser(DojoTestCase):
         self.assertEqual(6, len(findings))
         item = findings[0]
         self.assertEqual(str, type(item.description))
-        self.assertEqual("OWASP:UsingComponentWithKnownVulnerability_fjioefjwoefijo", item.title)
+        self.assertEqual(
+            "Filename: package:1.1.2 | Reference: CVE-2024-259 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription .",
+            item.title,
+        )
         self.assertEqual("testapplication", item.file_path)
         self.assertEqual("Medium", item.severity)
         item = findings[3]
-        self.assertEqual("OWASP:UsingComponentWithKnownVulnerability_fjioefjwo1123efijo", item.title)
+        self.assertEqual(
+            "Filename: package:1.1.2 | Reference: CVE-2024-259 | CVSS Score: 6.4 | Category: CWE-120 | Versions of the package vulndescription .",
+            item.title,
+        )
         self.assertEqual("Low", item.severity)
         item = findings[5]
-        self.assertEqual("typescript:S112533_fjoiewfjo1235gweifjoihugu-", item.title)
+        self.assertEqual('Replace this "Boolean" wrapper object with primitive type "boolean".', item.title)
         self.assertEqual("Medium", item.severity)
         my_file_handle.close()
 

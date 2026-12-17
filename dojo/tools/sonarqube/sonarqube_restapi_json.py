@@ -51,11 +51,11 @@ class SonarQubeRESTAPIJSON:
                     description += "**scope:** " + scope + "\n"
                     description += self.returncomponent(json_content, component)
                     item = Finding(
-                        title=rule + "_" + key,
+                        title=self.get_title(message, rule, key),
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
-                        severity=self.severitytranslator(issue.get("severity")),
+                        severity=self.get_issue_severity(issue),
                         static_finding=True,
                         dynamic_finding=False,
                         line=line,
@@ -123,11 +123,11 @@ class SonarQubeRESTAPIJSON:
                         description += "**tags:** " + ", ".join(tags) + "\n"
                     description += self.returncomponent(json_content, component)
                     item = Finding(
-                        title=rule + "_" + key,
+                        title=self.get_title(message, rule, key),
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
-                        severity=self.severitytranslator(issue.get("severity")),
+                        severity=self.get_issue_severity(issue),
                         static_finding=True,
                         dynamic_finding=False,
                         component_name=component_name,
@@ -205,11 +205,11 @@ class SonarQubeRESTAPIJSON:
                         description += "**codeVariants:** " + ", ".join(codeVariants) + "\n"
                     description += self.returncomponent(json_content, component)
                     item = Finding(
-                        title=rule + "_" + key,
+                        title=self.get_title(message, rule, key),
                         unique_id_from_tool=key,
                         description=description,
                         test=test,
-                        severity=self.severitytranslator(issue.get("severity")),
+                        severity=self.get_issue_severity(issue),
                         static_finding=True,
                         dynamic_finding=False,
                         file_path=component,
@@ -259,7 +259,7 @@ class SonarQubeRESTAPIJSON:
                     description += "**messageFormattings:** " + ", ".join(messageFormattings) + "\n"
                 description += self.returncomponent(json_content, component)
                 item = Finding(
-                    title=ruleKey + "_" + key,
+                    title=self.get_title(message, ruleKey, key),
                     unique_id_from_tool=key,
                     description=description,
                     test=test,
@@ -278,6 +278,12 @@ class SonarQubeRESTAPIJSON:
                 items.append(item)
         return items
 
+    @staticmethod
+    def get_title(message, rule, key):
+        if not message:
+            return rule + "_" + key
+        return message[:507] + "..." if len(message) > 511 else message
+
     def severitytranslator(self, severity):
         if severity == "BLOCKER":
             return "High"
@@ -285,7 +291,16 @@ class SonarQubeRESTAPIJSON:
             return "Medium"
         if severity == "MINOR":
             return "Low"
-        return severity.lower().capitalize()
+        return severity.lower().capitalize() if severity else "Info"
+
+    def get_issue_severity(self, issue):
+        security_impact = next(
+            (impact for impact in issue.get("impacts") or [] if impact.get("softwareQuality") == "SECURITY"),
+            None,
+        )
+        return self.severitytranslator(
+            security_impact.get("severity") if security_impact else issue.get("severity"),
+        )
 
     def returncomponent(self, json_content, key):
         components = json_content.get("components")

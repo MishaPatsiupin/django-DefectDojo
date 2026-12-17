@@ -21,6 +21,8 @@ You can retrieve the JSON directly from SonarQube if you use one of the followin
 
 ### JSON
 The REST API JSON output can be uploaded to DefectDojo with "SonarQube Scan". 
+Findings use SonarQube's issue or hotspot message as the title (truncated when longer than 511 characters). If the message is empty, the title falls back to `<rule>_<key>`.
+For issues with a Security impact, finding severity comes from the Security impact; other issues continue to use the issue severity.
 
 ### ZIP
 If you have too many findings in one project, you can implement a small script to handle pagination and put all JSON files in a .zip file. This zip file can also be parsed from DefectDojo with "SonarQube Scan". 
